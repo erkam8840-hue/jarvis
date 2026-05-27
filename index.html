@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="JARVIS"/>
+  <meta name="theme-color" content="#00bfff"/>
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="apple-touch-icon" href="icon.svg"/>
+  <title>JARVIS</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+    html,body{height:100%;overflow:hidden;background:#000a14;font-family:system-ui,sans-serif;color:#00bfff}
+
+    @keyframes spinCw  {from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+    @keyframes spinCcw {from{transform:rotate(0deg)}to{transform:rotate(-360deg)}}
+    @keyframes hexPulse{0%,100%{opacity:.25}50%{opacity:.8}}
+    @keyframes corePulse{0%{transform:scale(1)}100%{transform:scale(1.18)}}
+    @keyframes orangePulse{0%{transform:scale(1)}100%{transform:scale(1.18)}}
+    @keyframes redPulse{0%{transform:scale(1)}100%{transform:scale(1.22)}}
+    @keyframes scanLine{0%{top:-2px}100%{top:100vh}}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+    @keyframes glow{0%,100%{text-shadow:0 0 10px #00bfff}50%{text-shadow:0 0 28px #00bfff,0 0 55px rgba(0,191,255,.6)}}
+    @keyframes wave{from{height:3px}to{height:36px}}
+    @keyframes ring{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.2);opacity:0}}
+    @keyframes micIdle{0%,100%{box-shadow:0 0 22px rgba(0,191,255,.4),0 0 0 0 rgba(0,191,255,.2)}
+                       50%{box-shadow:0 0 40px rgba(0,191,255,.7),0 0 0 10px rgba(0,191,255,.05)}}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+    /* Hex */
+    #hex-grid{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+    .hex{position:absolute;width:60px;height:60px;
+         border:1px solid rgba(0,191,255,.07);
+         clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%)}
+
+    /* Scan */
+    #scan{position:fixed;left:0;right:0;height:1px;
+          background:linear-gradient(90deg,transparent,rgba(0,191,255,.3),transparent);
+          animation:scanLine 5s linear infinite;pointer-events:none;z-index:1}
+
+    /* Main layout */
+    #app{position:relative;z-index:2;height:100dvh;
+         display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+         padding:env(safe-area-inset-top,40px) 24px env(safe-area-inset-bottom,40px)}
+
+    /* Title */
+    #title-area{text-align:center;padding-top:10px}
+    #title-area h1{font-size:28px;font-weight:800;letter-spacing:10px;
+                   color:#00bfff;animation:glow 3s ease-in-out infinite}
+    #subtitle{font-size:8px;color:rgba(0,191,255,.4);letter-spacing:3px;margin-top:4px}
+
+    /* Status */
+    #status-area{text-align:center}
+    #status-label{font-size:11px;letter-spacing:3px;animation:blink 1.8s ease-in-out infinite;
+                  transition:color .4s;margin-bottom:14px}
+    #wave-row{display:flex;align-items:center;justify-content:center;gap:4px;height:44px}
+    .wbar{width:4px;border-radius:3px;background:#00bfff;height:3px;transition:background .3s}
+
+    /* Arc Reactor */
+    #reactor-wrap{position:relative;display:flex;align-items:center;justify-content:center}
+    #reactor{position:relative;width:180px;height:180px}
+    .ring{position:absolute;border-radius:50%;border:1.5px solid rgba(0,191,255,.2)}
+    .r0{inset:0;animation:spinCw 10s linear infinite}
+    .r1{inset:16px;animation:spinCcw 14s linear infinite}
+    .r2{inset:32px;animation:spinCw 20s linear infinite}
+    .r3{inset:48px;animation:spinCcw 8s linear infinite}
+    #core{position:absolute;inset:58px;border-radius:50%;
+          background:radial-gradient(circle,#fff 0%,#00bfff 40%,#0066cc 80%,transparent 100%);
+          box-shadow:0 0 28px #00bfff,0 0 56px rgba(0,191,255,.5);
+          transition:all .5s}
+    #dot{position:absolute;inset:72px;border-radius:50%;background:#fff;box-shadow:0 0 12px #fff}
+
+    /* Pulse rings around reactor */
+    .pulse-ring{position:absolute;border-radius:50%;border:2px solid #f97316;
+                width:180px;height:180px;opacity:0;pointer-events:none}
+
+    /* Tap hint */
+    #tap-hint{text-align:center;padding-bottom:10px}
+    #tap-hint p{font-size:10px;color:rgba(0,191,255,.35);letter-spacing:3px;margin-bottom:6px}
+    #data-strip{display:flex;gap:0;justify-content:center}
+    .di{font-size:7px;color:rgba(0,191,255,.25);letter-spacing:1px;
+        padding:0 8px;border-left:1px solid rgba(0,191,255,.12)}
+    .di:first-child{border-left:none;padding-left:0}
+
+    /* Perm error */
+    #perm{display:none;position:fixed;inset:0;z-index:99;
+          background:rgba(0,0,0,.92);align-items:center;justify-content:center;padding:30px}
+    #perm-box{text-align:center;border:1px solid rgba(255,100,100,.4);
+              border-radius:20px;padding:30px 24px;
+              background:rgba(30,0,0,.8);max-width:320px}
+    #perm-box h2{font-size:18px;color:#fca5a5;margin-bottom:12px;letter-spacing:2px}
+    #perm-box p{font-size:13px;color:rgba(255,200,200,.7);line-height:1.7}
+
+    /* Install banner */
+    #install{display:none;position:fixed;bottom:env(safe-area-inset-bottom,16px);
+             left:16px;right:16px;z-index:50;
+             background:rgba(0,30,20,.95);border:1px solid rgba(0,200,100,.3);
+             border-radius:16px;padding:14px 16px;font-size:11px;
+             color:#6ee7b7;line-height:1.7;backdrop-filter:blur(10px)}
+    #install-close{float:right;color:#34d399;font-size:13px;cursor:pointer;margin-left:8px}
+  </style>
+</head>
+<body>
+
+<div id="hex-grid"></div>
+<div id="scan"></div>
+
+<!-- Permission error overlay -->
+<div id="perm">
+  <div id="perm-box">
+    <h2>⚠ MİKROFON GEREKLİ</h2>
+    <p>JARVIS'i kullanmak için mikrofon iznine ihtiyaç var.<br><br>
+    Safari → Ayarlar → jarvis sitesi → Mikrofon → <strong>İzin Ver</strong><br><br>
+    Ardından sayfayı yenileyin.</p>
+  </div>
+</div>
+
+<!-- Install hint -->
+<div id="install">
+  <span id="install-close">✕</span>
+  📲 <strong>Ana Ekrana Ekle:</strong> Safari'de alttaki Paylaş (□↑) → "Ana Ekrana Ekle"
+</div>
+
+<!-- Main UI -->
+<div id="app">
+
+  <!-- Top: title -->
+  <div id="title-area">
+    <h1>J.A.R.V.I.S</h1>
+    <div id="subtitle">STARK INDUSTRIES — VOICE INTERFACE</div>
+  </div>
+
+  <!-- Middle: status + wave -->
+  <div id="status-area">
+    <div id="status-label" style="color:#f97316">◉ &nbsp;BAŞLATILIYOR...</div>
+    <div id="wave-row"></div>
+  </div>
+
+  <!-- Center: Arc Reactor (tap to activate) -->
+  <div id="reactor-wrap">
+    <div class="pulse-ring" id="pr1"></div>
+    <div class="pulse-ring" id="pr2"></div>
+    <div id="reactor">
+      <div class="ring r0"></div>
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
+      <div id="core"></div>
+      <div id="dot"></div>
+    </div>
+  </div>
+
+  <!-- Bottom: hint -->
+  <div id="tap-hint">
+    <p id="hint-text">"HEY JARVIS" DE VEYA REAKTÖRE DOKUN</p>
+    <div id="data-strip">
+      <span class="di">STARK TECH v7.2</span>
+      <span class="di">ARC REACTOR 100%</span>
+      <span class="di">AI CORE ONLINE</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+const SYSTEM = `Sen JARVIS'sin — Just A Rather Very Intelligent System. Iron Man'ın yapay zeka asistanısın.
+Kullanıcıya her zaman kibar, zeki ve samimi hitap et.
+Türkçe konuşuyorsan Türkçe, İngilizce konuşuyorsan İngilizce cevap ver.
+Cevapların çok kısa olsun — maksimum 2-3 cümle. Sesli konuşma için tasarlandın.
+Sadece "Efendim" diye hitap et. Asla uzun liste veya madde yazma.`;
+
+// ─────────────────────────────────────────────
+const core       = document.getElementById("core");
+const statusLbl  = document.getElementById("status-label");
+const hintTxt    = document.getElementById("hint-text");
+const waveRow    = document.getElementById("wave-row");
+const reactor    = document.getElementById("reactor");
+const pr1        = document.getElementById("pr1");
+const pr2        = document.getElementById("pr2");
+
+let history   = [];
+let mode      = "idle";  // idle | listening | recording | thinking | speaking
+let wakeRecog = null;
+let cmdRecog  = null;
+let wakeLock  = false;
+
+// ── Wave bars ──────────────────────────────
+const BARS = 9;
+for(let i=0;i<BARS;i++){
+  const b=document.createElement("div");
+  b.className="wbar"; waveRow.appendChild(b);
+}
+function animateWave(active, color="#00bfff"){
+  waveRow.querySelectorAll(".wbar").forEach((b,i)=>{
+    b.style.background=color;
+    if(active){
+      b.style.animation=`wave ${.4+Math.random()*.4}s ease-in-out infinite alternate`;
+      b.style.animationDelay=`${i*.06}s`;
+    } else {
+      b.style.animation="none";
+      b.style.height="3px";
+    }
+  });
+}
+
+// ── Hex grid ───────────────────────────────
+const hg=document.getElementById("hex-grid");
+for(let i=0;i<28;i++){
+  const h=document.createElement("div"); h.className="hex";
+  h.style.left=`${(i%7)*16-4}%`; h.style.top=`${Math.floor(i/7)*30-5}%`;
+  h.style.animation=`hexPulse ${3+(i%5)}s ease-in-out infinite`;
+  h.style.animationDelay=`${(i*.25)%3}s`;
+  if(i%6===0) h.style.background="rgba(0,191,255,0.04)";
+  hg.appendChild(h);
+}
+
+// ── Pulse rings ────────────────────────────
+function startPulse(color){
+  [pr1,pr2].forEach((r,i)=>{
+    r.style.borderColor=color;
+    r.style.animation=`ring ${1+i*.4}s ease-out infinite`;
+    r.style.animationDelay=`${i*.5}s`;
+  });
+}
+function stopPulse(){
+  [pr1,pr2].forEach(r=>{ r.style.animation="none"; r.style.opacity="0"; });
+}
+
+// ── Reactor appearance ─────────────────────
+const MODES = {
+  idle:{bg:"radial-gradient(circle,#fff 0%,#00bfff 40%,#0066cc 80%,transparent 100%)",
+        sh:"0 0 28px #00bfff,0 0 56px rgba(0,191,255,.5)",anim:"none"},
+  listening:{bg:"radial-gradient(circle,#fff 0%,#f97316 40%,#92400e 80%,transparent 100%)",
+             sh:"0 0 28px #f97316,0 0 56px rgba(249,115,22,.5)",anim:"orangePulse .8s ease-in-out infinite alternate"},
+  recording:{bg:"radial-gradient(circle,#fff 0%,#ef4444 40%,#991b1b 80%,transparent 100%)",
+             sh:"0 0 28px #ef4444,0 0 56px rgba(239,68,68,.6)",anim:"redPulse .5s ease-in-out infinite alternate"},
+  thinking:{bg:"radial-gradient(circle,#fff 0%,#fbbf24 40%,#78350f 80%,transparent 100%)",
+            sh:"0 0 28px #fbbf24,0 0 56px rgba(251,191,36,.5)",anim:"orangePulse .9s ease-in-out infinite alternate"},
+  speaking:{bg:"radial-gradient(circle,#fff 0%,#00bfff 40%,#0066cc 80%,transparent 100%)",
+            sh:"0 0 36px #00bfff,0 0 72px rgba(0,191,255,.7)",anim:"corePulse .6s ease-in-out infinite alternate"}
+};
+
+function setMode(m){
+  mode=m;
+  const s=MODES[m]||MODES.idle;
+  core.style.background=s.bg;
+  core.style.boxShadow=s.sh;
+  core.style.animation=s.anim;
+
+  const colors={idle:"#34d399",listening:"#f97316",recording:"#ef4444",thinking:"#fbbf24",speaking:"#00bfff"};
+  const labels={
+    idle:"◉  'HEY JARVIS' DE VEYA DOKUN",
+    listening:"◉  DİNLİYORUM...",
+    recording:"◉  KONUŞUN EFENDİM",
+    thinking:"◉  ANALİZ EDİYOR...",
+    speaking:"◉  JARVIS KONUŞUYOR"
+  };
+  const hints={
+    idle:'"HEY JARVIS" DE VEYA REAKTÖRE DOKUN',
+    listening:"SES ALGILANIYOR — 'HEY JARVIS' DE",
+    recording:"KOMUTUNUZU SÖYLEYİN...",
+    thinking:"STARK AI İŞLİYOR...",
+    speaking:"JARVIS CEVAP VERİYOR..."
+  };
+  const waveColors={idle:"#00bfff",listening:"#f97316",recording:"#ef4444",thinking:"#fbbf24",speaking:"#00bfff"};
+  const waveActive={idle:false,listening:true,recording:true,thinking:false,speaking:true};
+
+  statusLbl.style.color=colors[m]||"#34d399";
+  statusLbl.innerHTML=`${labels[m]||""}`;
+  hintTxt.textContent=hints[m]||"";
+  animateWave(waveActive[m],waveColors[m]);
+
+  if(m==="listening"){ startPulse("#f97316"); }
+  else if(m==="recording"){ startPulse("#ef4444"); }
+  else if(m==="speaking"){ startPulse("#00bfff"); }
+  else { stopPulse(); }
+}
+
+// ── TTS ────────────────────────────────────
+function speak(text, onDone){
+  const synth=window.speechSynthesis;
+  if(!synth){ onDone&&onDone(); return; }
+  synth.cancel();
+  const utt=new SpeechSynthesisUtterance(text);
+  utt.lang="tr-TR"; utt.rate=0.9; utt.pitch=0.8;
+  const voices=synth.getVoices();
+  const v=voices.find(v=>v.lang.startsWith("tr")&&v.name.toLowerCase().includes("male"))
+        ||voices.find(v=>v.lang.startsWith("tr"))
+        ||voices.find(v=>v.name.toLowerCase().includes("male"))
+        ||voices[0];
+  if(v) utt.voice=v;
+  utt.onstart=()=>setMode("speaking");
+  utt.onend=()=>{ onDone&&onDone(); };
+  utt.onerror=()=>{ onDone&&onDone(); };
+  synth.speak(utt);
+  // iOS fix
+  setTimeout(()=>{ try{ if(synth.paused) synth.resume(); }catch{} },300);
+}
+
+// ── API ────────────────────────────────────
+async function askJarvis(userText){
+  setMode("thinking");
+  history.push({role:"user",content:userText});
+
+  try{
+    const res=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        model:"claude-sonnet-4-20250514",
+        max_tokens:300,
+        system:SYSTEM,
+        messages:history
+      })
+    });
+    const data=await res.json();
+    const reply=data.content?.[0]?.text||"Anlayamadım Efendim.";
+    history.push({role:"assistant",content:reply});
+    speak(reply,()=>{ setMode("idle"); setTimeout(startWakeWord,500); });
+  }catch{
+    const err="Bağlantı hatası Efendim, lütfen tekrar deneyin.";
+    history.push({role:"assistant",content:err});
+    speak(err,()=>{ setMode("idle"); setTimeout(startWakeWord,500); });
+  }
+}
+
+// ── Command listen ─────────────────────────
+function startCommand(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) return;
+  stopWake();
+  setMode("recording");
+
+  const rec=new SR();
+  rec.lang="tr-TR"; rec.continuous=false; rec.interimResults=false;
+  cmdRecog=rec;
+
+  rec.onresult=e=>{
+    const t=e.results[0][0].transcript.trim();
+    cmdRecog=null;
+    askJarvis(t);
+  };
+  rec.onerror=()=>{
+    cmdRecog=null;
+    speak("Anlayamadım Efendim.",()=>{ setMode("idle"); setTimeout(startWakeWord,600); });
+  };
+  rec.onend=()=>{ cmdRecog=null; };
+  try{ rec.start(); }catch{}
+}
+
+// ── Wake word ──────────────────────────────
+function stopWake(){
+  try{ wakeRecog?.stop(); }catch{}
+  wakeRecog=null; wakeLock=false;
+}
+
+function startWakeWord(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR||wakeLock||mode==="recording"||mode==="speaking"||mode==="thinking") return;
+  wakeLock=true;
+
+  const rec=new SR();
+  rec.lang="tr-TR"; rec.continuous=true; rec.interimResults=true;
+  wakeRecog=rec;
+
+  rec.onstart=()=>{ wakeLock=false; setMode("listening"); };
+
+  rec.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const t=e.results[i][0].transcript.toLowerCase().trim();
+      if(t.includes("jarvis")){
+        rec.stop(); wakeRecog=null;
+        speak("Evet Efendim.",()=>{ startCommand(); });
+        return;
+      }
+    }
+  };
+
+  rec.onerror=e=>{
+    wakeLock=false; wakeRecog=null;
+    if(e.error==="not-allowed"){ showPermError(); return; }
+    if(e.error!=="aborted") setTimeout(startWakeWord,1500);
+  };
+
+  rec.onend=()=>{
+    wakeLock=false; wakeRecog=null;
+    if(mode==="listening") setTimeout(startWakeWord,700);
+  };
+
+  try{ rec.start(); }catch{ wakeLock=false; }
+}
+
+// ── Reactor tap = manual activate ─────────
+reactor.addEventListener("click",()=>{
+  if(mode==="speaking"||mode==="thinking") return;
+  if(mode==="recording"){ try{ cmdRecog?.stop(); }catch{} setMode("idle"); setTimeout(startWakeWord,500); return; }
+  stopWake();
+  speak("Evet Efendim.",()=>{ startCommand(); });
+});
+
+// ── Permission error ───────────────────────
+function showPermError(){
+  document.getElementById("perm").style.display="flex";
+  setMode("idle");
+}
+
+// ── iOS install hint ───────────────────────
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone=window.matchMedia("(display-mode:standalone)").matches||navigator.standalone;
+if(isIOS&&!isStandalone){
+  const b=document.getElementById("install"); b.style.display="block";
+  document.getElementById("install-close").onclick=()=>b.style.display="none";
+}
+
+// ── Service Worker ─────────────────────────
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+// ── Boot ───────────────────────────────────
+window.speechSynthesis?.getVoices();
+window.addEventListener("speechsynthesis" in window?"voiceschanged":"load",()=>window.speechSynthesis?.getVoices());
+
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){
+  statusLbl.textContent="⚠ TARAYICI SES DESTEKLEMİYOR";
+  statusLbl.style.color="#ef4444";
+} else {
+  navigator.mediaDevices?.getUserMedia({audio:true})
+    .then(()=>{
+      setMode("idle");
+      // Boot mesajı sesli
+      setTimeout(()=>{
+        speak("JARVIS sistemleri aktif. Sizi dinliyorum Efendim.",()=>{
+          setMode("idle"); startWakeWord();
+        });
+      },800);
+    })
+    .catch(()=>showPermError());
+}
+</script>
+</body>
+</html>
